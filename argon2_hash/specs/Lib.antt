@@ -1,0 +1,59 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9106 §§3.2 and 3.3. The unkeyed BLAKE2b digest length is part of its parameter block.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from Rattle.blake2.specs use blake2b
+from native.List use drop, get_or, length, replicate, set, take
+from std.List use List, [], ◌++◌
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub le : ℕ → Bytes
+le = little_endian 4
+
+abbrev pub field : Bytes → Bytes
+field payload = le (length payload) ++ payload
+
+abbrev pub digest : ℕ → Bytes → Bytes
+digest n payload = blake2b n [] payload
+
+unfoldable pub initial : (p size m t : ℕ) (pwd salt secret ad : Bytes) → Bytes
+initial p size m t pwd salt secret ad =
+    digest 64 (le p ++ le size ++ le m ++ le t ++ le 0x13 ++ le 2
+      ++ field pwd ++ field salt ++ field secret ++ field ad)
+
+-- Treat the length-prefixed input as V(0). Each positive V(i) is 64 bytes.
+unfoldable pub v : Bytes → ℕ → Bytes
+v message zero = message
+v message (suc i) = digest 64 (v message i)
+
+unfoldable pub halves : Bytes → ℕ → Bytes
+halves message zero = []
+halves message (suc i) = halves message i ++ take 32 (v message (suc i))
+
+-- Truncated subtraction sets r to zero when size ≤ 64, giving one BLAKE2b call.
+abbrev pub rounds : ℕ → ℕ
+rounds size = (size + 31) / 32 - 2
+
+unfoldable pub long : ℕ → Bytes → Bytes
+long size payload =
+    let r = rounds size in
+    let message = le size ++ payload in
+    halves message r ++ digest (size - 32 * r) (v message r)
+
+unfoldable pub decode : Bytes → ℕ → List ℕ
+decode bytes zero = replicate 128 0
+decode bytes (suc i) = set (decode bytes i) i (of_little_endian (take 8 (drop (8 * i) bytes)))
+
+unfoldable pub encode : List ℕ → ℕ → Bytes
+encode x zero = []
+encode x (suc i) = encode x i ++ little_endian 8 (get_or x i 0)
+
+unfoldable pub start : (h0 : Bytes) (index lane : ℕ) → List ℕ
+start h0 index lane = decode (long 1024 (h0 ++ le index ++ le lane)) 128
+
+unfoldable pub tag : ℕ → List ℕ → Bytes
+tag size block = long size (encode block 128)

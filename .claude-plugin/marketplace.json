@@ -1,0 +1,15 @@
+{
+  "name": "argon2-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Use argon2-rattle, a single-threaded Rattle port of Argon2id v19 with checked byte-level contracts.",
+  "plugins": [
+    {
+      "name": "argon2-rattle",
+      "source": "./",
+      "description": "Use argon2-rattle, a single-threaded Rattle port of Argon2id v19 with checked byte-level contracts."
+    }
+  ]
+}

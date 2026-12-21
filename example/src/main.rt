@@ -1,0 +1,31 @@
+// Copyright 2026 The argon2-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+
+use argon2::hash_password_into;
+ghost { from Rattle.argon2.specs use argon2id };
+
+/// The parameters and input sizes from RFC 9106 section 5.3.
+/// These small costs serve only to reproduce the test vector.
+#[total]
+pub fn example_tag(pwd: &[u8; 32], salt: &[u8; 16], secret: &[u8; 8], ad: &[u8; 12]) -> [u8; 32]
+    ensures { result ≡ argon2id 32 3 4 pwd.now salt.now secret.now ad.now 32 }
+{
+    let mut tag = [0u8; 32];
+    let _ = hash_password_into(32, 3, 4, pwd, salt, secret, ad, &mut tag);
+    tag
+}
+
+#[unconfined]
+fn main() {
+    let tag = example_tag(&[1; 32], &[2; 16], &[3; 8], &[4; 12]);
+    let expected = [
+        0x0d, 0x64, 0x0d, 0xf5, 0x8d, 0x78, 0x76, 0x6c,
+        0x08, 0xc0, 0x37, 0xa3, 0x4a, 0x8b, 0x53, 0xc9,
+        0xd0, 0x1e, 0xf0, 0x45, 0x2d, 0x75, 0xb6, 0x5e,
+        0xb5, 0x25, 0x20, 0xe9, 0x6b, 0x01, 0xe6, 0x59,
+    ];
+    assert!(tag == expected);
+    println!("RFC 9106 section 5.3 passed");
+}

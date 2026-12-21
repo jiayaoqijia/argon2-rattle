@@ -1,0 +1,121 @@
+// Copyright 2026 The argon2-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+#![total]
+
+//! The 1 KiB compression function G from RFC 9106.
+
+pub type Block = [u64; 128];
+
+#[inline(always)]
+fn plus(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.plus a b }
+{
+    let x = a % 0x1_0000_0000;
+    let y = b % 0x1_0000_0000;
+    a.wrapping_add(b).wrapping_add(2u64.wrapping_mul(x).wrapping_mul(y))
+}
+
+#[inline(always)]
+fn gb(a: u64, b: u64, c: u64, d: u64) -> (u64, u64, u64, u64)
+    ensures { result ≡ specs.gb a b c d }
+{
+    let a = plus(a, b);
+    let d = (d ^ a).rotate_right(32);
+    let c = plus(c, d);
+    let b = (b ^ c).rotate_right(24);
+    let a = plus(a, b);
+    let d = (d ^ a).rotate_right(16);
+    let c = plus(c, d);
+    let b = (b ^ c).rotate_right(63);
+    (a, b, c, d)
+}
+
+#[inline(always)]
+fn touch(x: &mut Block, a: usize, b: usize, c: usize, d: usize)
+    requires { (a < 128) × (b < 128) × (c < 128) × (d < 128) }
+    ensures { x.new ≡ specs.touch x.old a b c d }
+{
+    let (w, y, z, t) = gb(x[a], x[b], x[c], x[d]);
+    x[a] = w;
+    x[b] = y;
+    x[c] = z;
+    x[d] = t;
+}
+
+#[inline(always)]
+fn permute(x: &mut Block, start: usize, gap: usize)
+    requires { start + 7 * gap + 1 < 128 }
+    ensures { x.new ≡ specs.permute x.old start gap }
+{
+    let v0 = start + 0 * gap + 0;
+    let v1 = start + 0 * gap + 1;
+    let v2 = start + 1 * gap + 0;
+    let v3 = start + 1 * gap + 1;
+    let v4 = start + 2 * gap + 0;
+    let v5 = start + 2 * gap + 1;
+    let v6 = start + 3 * gap + 0;
+    let v7 = start + 3 * gap + 1;
+    let v8 = start + 4 * gap + 0;
+    let v9 = start + 4 * gap + 1;
+    let v10 = start + 5 * gap + 0;
+    let v11 = start + 5 * gap + 1;
+    let v12 = start + 6 * gap + 0;
+    let v13 = start + 6 * gap + 1;
+    let v14 = start + 7 * gap + 0;
+    let v15 = start + 7 * gap + 1;
+    touch(x, v0, v4, v8, v12);
+    touch(x, v1, v5, v9, v13);
+    touch(x, v2, v6, v10, v14);
+    touch(x, v3, v7, v11, v15);
+    touch(x, v0, v5, v10, v15);
+    touch(x, v1, v6, v11, v12);
+    touch(x, v2, v7, v8, v13);
+    touch(x, v3, v4, v9, v14);
+}
+
+#[inline]
+fn rows(x: &mut Block)
+    ensures { x.new ≡ specs.rows x.old 8 }
+{
+    let mut i = 0;
+    while i < 8 {
+        permute(x, 16 * i, 2);
+        i += 1;
+    }
+}
+
+#[inline]
+fn columns(x: &mut Block)
+    ensures { x.new ≡ specs.columns x.old 8 }
+{
+    let mut i = 0;
+    while i < 8 {
+        permute(x, 2 * i, 16);
+        i += 1;
+    }
+}
+
+#[inline]
+pub fn xor(x: &Block, y: &Block) -> Block
+    ensures { result ≡ specs.both x.now y.now }
+{
+    let mut out = [0; 128];
+    let mut i = 0;
+    while i < 128 {
+        out[i] = x[i] ^ y[i];
+        i += 1;
+    }
+    out
+}
+
+pub fn compress(x: &Block, y: &Block) -> Block
+    ensures { result ≡ specs.compress x.now y.now }
+{
+    let r = xor(x, y);
+    let mut z = r;
+    rows(&mut z);
+    columns(&mut z);
+    xor(&z, &r)
+}

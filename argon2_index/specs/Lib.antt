@@ -1,0 +1,48 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9106 §§3.2, 3.4.2. A lane has four segments of s blocks each.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use eqb
+from std.Bool use cond, ◌&&◌
+
+abbrev pub segment : ℕ → ℕ → ℕ
+segment m p = m / (4 * p)
+
+abbrev pub flat : (lane s column : ℕ) → ℕ
+flat lane s column = lane * (4 * s) + column
+
+abbrev pub total : (p s : ℕ) → ℕ
+total p s = p * (4 * s)
+
+unfoldable pub lane_of : (p pass slice lane j : ℕ) → ℕ
+lane_of p pass slice lane j =
+    cond (eqb pass 0 && eqb slice 0) lane (j / 2 ^ 32 % p)
+
+-- In pass zero only earlier slices exist. Later passes can use the previous three.
+-- Exclude the immediately preceding block on this lane, and the last eligible
+-- block on another lane only at the segment boundary.
+unfoldable pub available : (s pass slice index : ℕ) → (lane other : ℕ) → ℕ
+available s pass slice index lane other =
+    let earlier : ℕ = cond (eqb pass 0) slice 3 * s in
+    let extra : ℕ = cond (eqb lane other) index (cond (eqb index 0) 0 1) in
+    earlier + extra - 1
+
+abbrev pub high : ℕ → ℕ → ℕ
+high x y = x * y / 2 ^ 32
+
+unfoldable pub rank : (count j : ℕ) → ℕ
+rank count j =
+    let lo : ℕ = j % 2 ^ 32 in
+    count - 1 - high count (high lo lo)
+
+unfoldable pub choose : (s pass slice count j : ℕ) → ℕ
+choose s pass slice count j =
+    let first : ℕ = cond (eqb pass 0) 0 ((slice + 1) * s) in
+    (first + rank count j) % (4 * s)
+
+unfoldable pub reference : (p s pass slice lane index j : ℕ) → ℕ
+reference p s pass slice lane index j =
+    let other = lane_of p pass slice lane j in
+    let count = available s pass slice index lane other in
+    flat other s (choose s pass slice count j)

@@ -1,0 +1,52 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+use Rattle.argon2.specs as spec
+from Rattle.argon2.crate.given use initialize-given, fill-given, lanes-given, slices-given, passes-given, finish-given
+from Prim.Native.Nat use ◌/◌, ◌≤◌, ◌-◌
+from std.Path use ◌≡◌
+
+abbrev pub initialize {𝓁} : initialize-given {𝓁, _}
+initialize = record {
+  loop-lane = λ now. (now.lane ≤ now.p)
+    × (now.mem.old ≡ spec.initialize now.args.mem.old now.h0.now now.s now.lane);
+  loop-lane-measure = λ now. now.p - now.lane;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-i = λ now. (now.i ≤ now.s)
+    × (now.cache ≡ spec.page now.p now.s now.t now.pass now.slice now.lane (now.i / 128))
+    × (now.mem.old ≡ spec.fill now.args.mem.old now.p now.s now.t now.pass now.slice now.lane now.i);
+  loop-i-measure = λ now. now.s - now.i;
+}
+
+abbrev pub lanes {𝓁} : lanes-given {𝓁, _}
+lanes = record {
+  loop-lane = λ now. (now.lane ≤ now.p)
+    × (now.mem.old ≡ spec.lanes now.args.mem.old now.p now.s now.t now.pass now.slice now.lane);
+  loop-lane-measure = λ now. now.p - now.lane;
+}
+
+abbrev pub slices {𝓁} : slices-given {𝓁, _}
+slices = record {
+  loop-slice = λ now. (now.slice ≤ 4)
+    × (now.mem.old ≡ spec.slices now.args.mem.old now.p now.s now.t now.pass now.slice);
+  loop-slice-measure = λ now. 4 - now.slice;
+}
+
+abbrev pub passes {𝓁} : passes-given {𝓁, _}
+passes = record {
+  loop-pass = λ now. (now.pass ≤ now.t)
+    × (now.mem.old ≡ spec.passes now.args.mem.old now.p now.s now.t now.pass);
+  loop-pass-measure = λ now. now.t - now.pass;
+}
+
+abbrev pub finish {𝓁} : finish-given {𝓁, _}
+finish = record {
+  loop-lane = λ now. (now.lane ≤ now.p) × (now.block ≡ spec.finish now.mem.now now.s now.lane);
+  loop-lane-measure = λ now. now.p - now.lane;
+}

@@ -1,0 +1,91 @@
+// Copyright 2026 The argon2-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+#![total]
+
+//! Segment geometry and reference selection. All positions count 1 KiB blocks.
+
+pub fn segment(m: u32, p: usize) -> usize
+    requires { (0 < p) × (p < 2 ^ 24) × (8 * p ≤ m) }
+    ensures { result ≡ specs.segment m p }
+    ensures range { (2 ≤ result) × (result < 2 ^ 30) }
+{
+    m as usize / (4 * p)
+}
+
+#[inline]
+pub fn flat(p: usize, lane: usize, s: usize, column: usize) -> usize
+    requires { (p < 2 ^ 24) × (lane < p) × (s < 2 ^ 30) × (column < 4 * s) }
+    ensures { result ≡ specs.flat lane s column }
+    ensures range { result < specs.total p s }
+{
+    lane * (4 * s) + column
+}
+
+pub fn total(p: usize, s: usize) -> usize
+    requires { (p < 2 ^ 24) × (s < 2 ^ 30) }
+    ensures { result ≡ specs.total p s }
+{
+    p * (4 * s)
+}
+
+#[inline(always)]
+fn lane_of(p: usize, pass: usize, slice: usize, lane: usize, j: u64) -> usize
+    requires { (0 < p) × (lane < p) }
+    ensures { result ≡ specs.lane_of p pass slice lane j }
+    ensures range { result < p }
+{
+    if pass == 0 && slice == 0 { lane } else { ((j >> 32) as usize) % p }
+}
+
+#[inline(always)]
+fn available(s: usize, pass: usize, slice: usize, index: usize, lane: usize, other: usize) -> usize
+    requires { (s < 2 ^ 30) × (slice < 4) × (index < s) }
+    ensures { result ≡ specs.available s pass slice index lane other }
+    ensures small { result < 2 ^ 32 }
+{
+    let prior = if pass == 0 { slice } else { 3 };
+    let extra = if lane == other { index } else if index == 0 { 0 } else { 1 };
+    (prior * s + extra).saturating_sub(1)
+}
+
+#[inline(always)]
+fn high(x: usize, y: usize) -> usize
+    requires { (x < 2 ^ 32) × (y < 2 ^ 32) }
+    ensures { result ≡ specs.high x y }
+    ensures small { result < 2 ^ 32 }
+{
+    (x * y) >> 32
+}
+
+#[inline(always)]
+fn rank(count: usize, j: u64) -> usize
+    requires { count < 2 ^ 32 }
+    ensures { result ≡ specs.rank count j }
+    ensures small { result < 2 ^ 32 }
+{
+    let lo = (j % 0x1_0000_0000) as usize;
+    count.saturating_sub(1).saturating_sub(high(count, high(lo, lo)))
+}
+
+#[inline(always)]
+fn choose(s: usize, pass: usize, slice: usize, count: usize, j: u64) -> usize
+    requires { (2 ≤ s) × (s < 2 ^ 30) × (slice < 4) × (count < 2 ^ 32) }
+    ensures { result ≡ specs.choose s pass slice count j }
+    ensures range { result < 4 * s }
+{
+    let first = if pass == 0 { 0 } else { (slice + 1) * s };
+    (first + rank(count, j)) % (4 * s)
+}
+
+#[inline]
+pub fn reference(p: usize, s: usize, pass: usize, slice: usize, lane: usize, index: usize, j: u64) -> usize
+    requires { (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30) × (slice < 4) × (lane < p) × (index < s) }
+    ensures { result ≡ specs.reference p s pass slice lane index j }
+    ensures range { result < specs.total p s }
+{
+    let other = lane_of(p, pass, slice, lane, j);
+    let count = available(s, pass, slice, index, lane, other);
+    flat(p, other, s, choose(s, pass, slice, count, j))
+}

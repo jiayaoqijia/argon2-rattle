@@ -1,0 +1,57 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.argon2_block.specs use plus, gb, compress, permute, touch, rows, columns, xor_to
+from Rattle.argon2_block.crate.needs use rows-loop-i-init-goal, columns-loop-i-init-goal, plus-returns-goal, gb-returns-goal, compress-returns-goal,
+    permute-returns-goal, touch-returns-goal, rows-loop-i-preserved-goal, columns-loop-i-preserved-goal,
+    xor-loop-i-preserved-goal, xor-loop-i-init-goal
+
+pub ruleset default_tactic = (auto, with_elements)
+
+pub plus-returns {𝓁} : plus-returns-goal {𝓁}
+unfolding plus
+plus-returns known = cc
+
+pub gb-returns {𝓁} : gb-returns-goal {𝓁}
+unfolding gb
+gb-returns known = cc
+
+pub compress-returns {𝓁} : compress-returns-goal {𝓁}
+unfolding compress
+compress-returns known = cc
+
+pub permute-returns {𝓁} : permute-returns-goal {𝓁}
+unfolding permute
+permute-returns known = cc
+
+pub touch-returns {𝓁} : touch-returns-goal {𝓁}
+unfolding touch
+touch-returns known = grind with_elements
+
+pub rows-loop-i-preserved {𝓁} : rows-loop-i-preserved-goal {𝓁}
+unfolding rows
+rows-loop-i-preserved known = grind with_elements
+
+pub columns-loop-i-preserved {𝓁} : columns-loop-i-preserved-goal {𝓁}
+unfolding columns
+columns-loop-i-preserved known = grind with_elements
+
+pub xor-loop-i-preserved {𝓁} : xor-loop-i-preserved-goal {𝓁}
+unfolding xor_to
+xor-loop-i-preserved known = grind with_elements
+
+pub xor-loop-i-init {𝓁} : xor-loop-i-init-goal {𝓁}
+unfolding xor_to
+xor-loop-i-init known = grind
+
+pub rows-loop-i-init {𝓁} : rows-loop-i-init-goal {𝓁}
+unfolding rows
+rows-loop-i-init known = grind
+
+pub columns-loop-i-init {𝓁} : columns-loop-i-init-goal {𝓁}
+unfolding columns
+columns-loop-i-init known = grind

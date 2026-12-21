@@ -1,0 +1,12 @@
+{
+  "name": "argon2-rattle",
+  "version": "0.1.0",
+  "description": "Use argon2-rattle, a single-threaded Rattle port of Argon2id v19 with checked byte-level contracts.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/argon2-rattle",
+  "repository": "https://github.com/jiayaoqijia/argon2-rattle"
+}

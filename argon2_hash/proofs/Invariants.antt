@@ -1,0 +1,33 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.argon2_hash.crate.given use long-given, decode-given, encode-given
+use Rattle.argon2_hash.specs as spec
+from Prim.Native.Nat use ◌≤◌, ◌-◌, ◌*◌
+from native.List use length
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub long {𝓁} : long-given {𝓁, _}
+long = record {
+  loop-i = λ now.
+    let message = spec.le now.size ++ now.input.now in
+    (now.i ≤ now.blocks) × (now.payload ≡ spec.v message now.i)
+    × (now.out ≡ spec.halves message now.i) × (length now.out ≡ 32 * now.i);
+  loop-i-measure = λ now. now.blocks - now.i;
+}
+
+abbrev pub decode {𝓁} : decode-given {𝓁, _}
+decode = record {
+  loop-i = λ now. (now.i ≤ 128) × (now.words ≡ spec.decode now.bytes.now now.i);
+  loop-i-measure = λ now. 128 - now.i;
+}
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-i = λ now. (now.i ≤ 128) × (now.bytes ≡ spec.encode now.x.now now.i);
+  loop-i-measure = λ now. 128 - now.i;
+}

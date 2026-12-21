@@ -1,0 +1,32 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.argon2_index.specs use reference, rank, available, lane_of, choose
+from native.Nat use mod-lt
+use Rattle.argon2_index.crate.needs as needs
+
+pub ruleset default_tactic = (auto, mod-lt)
+
+pub reference-returns {𝓁} : needs.reference-returns-goal {𝓁}
+unfolding reference
+reference-returns known = cc
+
+pub rank-returns {𝓁} : needs.rank-returns-goal {𝓁}
+unfolding rank
+rank-returns known = cc
+
+pub available-returns {𝓁} : needs.available-returns-goal {𝓁}
+unfolding available
+available-returns known = grind
+
+pub lane_of-returns {𝓁} : needs.lane_of-returns-goal {𝓁}
+unfolding lane_of
+lane_of-returns known = grind
+
+pub choose-returns {𝓁} : needs.choose-returns-goal {𝓁}
+unfolding choose
+choose-returns known = grind

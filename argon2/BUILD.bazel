@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "argon2",
+    visibility = ["//visibility:public"],
+    deps = ["//argon2_block", "//argon2_hash", "//argon2_index", "@rattle//library/std"],
+)

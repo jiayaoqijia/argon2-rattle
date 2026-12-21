@@ -1,0 +1,239 @@
+// Copyright 2026 The argon2-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+#![total]
+
+//! Argon2id version 19 on one thread. The block matrix costs 1 KiB per block.
+//! Allocation can abort. Running time and memory erasure are not proved.
+
+use argon2_block::{Block, compress, xor};
+use argon2_index::{flat, reference, total};
+
+ghost { use Rattle.argon2_index.specs as geometry };
+
+fn seed(mem: &mut [Block], h0: &[u8], p: usize, s: usize, lane: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30) × (lane < p)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.seed mem.old h0.now s lane }
+{
+    mem[flat(p, lane, s, 0)] = argon2_hash::start(h0, 0, lane as u32);
+    mem[flat(p, lane, s, 1)] = argon2_hash::start(h0, 1, lane as u32);
+}
+
+fn addresses(p: usize, s: usize, t: usize, lane: usize, slice: usize, counter: usize) -> Block
+    requires { (p < 2 ^ 24) × (s < 2 ^ 30) }
+    ensures { result ≡ specs.addresses p s t lane slice counter }
+{
+    let zero = [0u64; 128];
+    let mut input = zero;
+    input[1] = lane as u64;
+    input[2] = slice as u64;
+    input[3] = total(p, s) as u64;
+    input[4] = t as u64;
+    input[5] = 2;
+    input[6] = counter as u64;
+    compress(&zero, &compress(&zero, &input))
+}
+
+fn previous(s: usize, col: usize) -> usize
+    requires { (2 ≤ s) × (s < 2 ^ 30) × (col < 4 * s) }
+    ensures { result ≡ specs.previous s col }
+    ensures range { result < 4 * s }
+{
+    if col == 0 { 4 * s - 1 } else { col - 1 }
+}
+
+fn page(p: usize, s: usize, t: usize, pass: usize, slice: usize, lane: usize, group: usize) -> Block
+    requires { (p < 2 ^ 24) × (s < 2 ^ 30) × (group < 2 ^ 30) }
+    ensures { result ≡ specs.page p s t pass slice lane group }
+{
+    if pass == 0 && slice < 2 {
+        addresses(p, s, t, lane, slice, group + 1)
+    } else {
+        [0u64; 128]
+    }
+}
+
+fn word(
+    p: usize, s: usize, t: usize, pass: usize, slice: usize, lane: usize, i: usize,
+    prev: &Block, cache: &Block,
+) -> u64
+    requires { (p < 2 ^ 24) × (s < 2 ^ 30) }
+    requires cached { cache.now ≡ specs.page p s t pass slice lane (i / 128) }
+    ensures { result ≡ specs.word p s t pass slice lane i prev.now }
+{
+    if pass == 0 && slice < 2 {
+        cache[i % 128]
+    } else {
+        prev[0]
+    }
+}
+
+fn step(
+    mem: &mut [Block], p: usize, s: usize, t: usize, pass: usize, slice: usize, lane: usize, i: usize,
+    cache: &Block,
+)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30) × (slice < 4) × (lane < p) × (i < s)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    requires cached { cache.now ≡ specs.page p s t pass slice lane (i / 128) }
+    ensures { mem.new ≡ specs.step mem.old p s t pass slice lane i }
+{
+    if pass == 0 && slice == 0 && i < 2 {
+        return;
+    }
+    let col = slice * s + i;
+    let dest = flat(p, lane, s, col);
+    let prev = &mem[flat(p, lane, s, previous(s, col))];
+    let j = word(p, s, t, pass, slice, lane, i, prev, cache);
+    let other = reference(p, s, pass, slice, lane, i, j);
+    let z = compress(prev, &mem[other]);
+    mem[dest] = if pass == 0 { z } else { xor(&z, &mem[dest]) };
+}
+
+fn initialize(mem: &mut [Block], h0: &[u8], p: usize, s: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.initialize mem.old h0.now s p }
+{
+    let mut lane = 0;
+    while lane < p {
+        seed(mem, h0, p, s, lane);
+        lane += 1;
+    }
+}
+
+fn fill(mem: &mut [Block], p: usize, s: usize, t: usize, pass: usize, slice: usize, lane: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30) × (slice < 4) × (lane < p)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.fill mem.old p s t pass slice lane s }
+{
+    // One address block supplies 128 successive words in the independent slices.
+    let mut cache = page(p, s, t, pass, slice, lane, 0);
+    let mut i = 0;
+    while i < s {
+        step(mem, p, s, t, pass, slice, lane, i, &cache);
+        let group = i / 128;
+        i += 1;
+        if group != i / 128 {
+            cache = page(p, s, t, pass, slice, lane, i / 128);
+        }
+    }
+}
+
+fn lanes(mem: &mut [Block], p: usize, s: usize, t: usize, pass: usize, slice: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30) × (slice < 4)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.lanes mem.old p s t pass slice p }
+{
+    let mut lane = 0;
+    while lane < p {
+        fill(mem, p, s, t, pass, slice, lane);
+        lane += 1;
+    }
+}
+
+fn slices(mem: &mut [Block], p: usize, s: usize, t: usize, pass: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.slices mem.old p s t pass 4 }
+{
+    let mut slice = 0;
+    while slice < 4 {
+        lanes(mem, p, s, t, pass, slice);
+        slice += 1;
+    }
+}
+
+fn passes(mem: &mut [Block], p: usize, s: usize, t: usize)
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30)
+        × (length mem.old ≡ geometry.total p s)
+    }
+    ensures { mem.new ≡ specs.passes mem.old p s t t }
+{
+    let mut pass = 0;
+    while pass < t {
+        slices(mem, p, s, t, pass);
+        pass += 1;
+    }
+}
+
+fn finish(mem: &[Block], p: usize, s: usize) -> Block
+    requires {
+        (p < 2 ^ 24) × (2 ≤ s) × (s < 2 ^ 30)
+        × (length mem.now ≡ geometry.total p s)
+    }
+    ensures { result ≡ specs.finish mem.now s p }
+{
+    let mut block = [0u64; 128];
+    let mut lane = 0;
+    while lane < p {
+        block = xor(&block, &mem[flat(p, lane, s, 4 * s - 1)]);
+        lane += 1;
+    }
+    block
+}
+
+/// A cost or length is out of range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Error;
+
+fn derive(
+    m: u32, t: u32, p: u32, pwd: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], out: &mut [u8],
+)
+    requires {
+        specs.Accepted m t p (length pwd.now) (length salt.now) (length secret.now) (length ad.now) (length out.old)
+    }
+    ensures { out.new ≡ specs.argon2id m t p pwd.now salt.now secret.now ad.now (length out.old) }
+{
+    let size = out.len() as u32;
+    let h0 = argon2_hash::initial(p, size, m, t, pwd, salt, secret, ad);
+    let p = p as usize;
+    let s = argon2_index::segment(m, p);
+    let mut mem = vec![[0u64; 128]; total(p, s)];
+    initialize(&mut mem, &h0, p, s);
+    passes(&mut mem, p, s, t as usize);
+    let block = finish(&mem, p, s);
+    out.copy_from_slice(&argon2_hash::tag(size, &block));
+}
+
+/// Single-threaded Argon2id v19. The costs are memory in KiB, passes and lanes.
+/// Pass empty slices for an absent secret and associated data. The caller chooses
+/// the tag length with the output buffer. Any error leaves the buffer unchanged.
+pub fn hash_password_into(
+    m: u32, t: u32, p: u32, pwd: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], out: &mut [u8],
+) -> Result<(), Error>
+    ensures derived {
+        specs.Accepted m t p (length pwd.now) (length salt.now) (length secret.now) (length ad.now) (length out.old)
+        → (result ≡ Ok tt) × (out.new ≡ specs.argon2id m t p pwd.now salt.now secret.now ad.now (length out.old))
+    }
+    ensures refused {
+        ¬ specs.Accepted m t p (length pwd.now) (length salt.now) (length secret.now) (length ad.now) (length out.old)
+        → (result ≡ Err (record {})) × (out.new ≡ out.old)
+    }
+{
+    if p == 0 || p >= 0x1000000 || t == 0 || 8 * p > m {
+        return Err(Error);
+    }
+    if pwd.len() > 0xffff_ffff || salt.len() < 8 || salt.len() > 0xffff_ffff {
+        return Err(Error);
+    }
+    if secret.len() > 0xffff_ffff || ad.len() > 32 || out.len() < 4 || out.len() > 0xffff_ffff {
+        return Err(Error);
+    }
+    derive(m, t, p, pwd, salt, secret, ad, out);
+    Ok(())
+}

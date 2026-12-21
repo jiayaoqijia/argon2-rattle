@@ -1,0 +1,92 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.argon2.specs use page, argon2id, seed, addresses, previous, word, step, initialize, fill, lanes, slices, passes, finish
+from native.List use lengths
+use Rattle.argon2.crate.needs as needs
+
+pub ruleset default_tactic = (auto, with_elements)
+
+pub seed-returns {𝓁} : needs.seed-returns-goal {𝓁}
+unfolding seed
+seed-returns known = grind (with_elements, lengths)
+
+pub addresses-returns {𝓁} : needs.addresses-returns-goal {𝓁}
+unfolding addresses
+addresses-returns known = grind (with_elements, lengths)
+
+pub previous-returns {𝓁} : needs.previous-returns-goal {𝓁}
+unfolding previous
+previous-returns known = grind (with_elements, lengths)
+
+pub word-returns {𝓁} : needs.word-returns-goal {𝓁}
+unfolding word page
+word-returns known = grind (with_elements, lengths)
+
+pub step-returns {𝓁} : needs.step-returns-goal {𝓁}
+unfolding step
+step-returns known = grind (with_elements, lengths)
+
+pub initialize-loop-lane-init {𝓁} : needs.initialize-loop-lane-init-goal {𝓁}
+unfolding initialize
+initialize-loop-lane-init known = grind (with_elements, lengths)
+
+pub initialize-loop-lane-preserved {𝓁} : needs.initialize-loop-lane-preserved-goal {𝓁}
+unfolding initialize
+initialize-loop-lane-preserved known = grind (with_elements, lengths)
+
+pub fill-loop-i-init {𝓁} : needs.fill-loop-i-init-goal {𝓁}
+unfolding fill
+fill-loop-i-init known = grind (with_elements, lengths)
+
+pub fill-loop-i-preserved {𝓁} : needs.fill-loop-i-preserved-goal {𝓁}
+unfolding fill
+fill-loop-i-preserved known = grind (with_elements, lengths)
+
+pub lanes-loop-lane-init {𝓁} : needs.lanes-loop-lane-init-goal {𝓁}
+unfolding lanes
+lanes-loop-lane-init known = grind (with_elements, lengths)
+
+pub lanes-loop-lane-preserved {𝓁} : needs.lanes-loop-lane-preserved-goal {𝓁}
+unfolding lanes
+lanes-loop-lane-preserved known = grind (with_elements, lengths)
+
+pub slices-loop-slice-init {𝓁} : needs.slices-loop-slice-init-goal {𝓁}
+unfolding slices
+slices-loop-slice-init known = grind (with_elements, lengths)
+
+pub slices-loop-slice-preserved {𝓁} : needs.slices-loop-slice-preserved-goal {𝓁}
+unfolding slices
+slices-loop-slice-preserved known = grind (with_elements, lengths)
+
+pub passes-loop-pass-init {𝓁} : needs.passes-loop-pass-init-goal {𝓁}
+unfolding passes
+passes-loop-pass-init known = grind (with_elements, lengths)
+
+pub passes-loop-pass-preserved {𝓁} : needs.passes-loop-pass-preserved-goal {𝓁}
+unfolding passes
+passes-loop-pass-preserved known = grind (with_elements, lengths)
+
+pub finish-loop-lane-init {𝓁} : needs.finish-loop-lane-init-goal {𝓁}
+unfolding finish
+finish-loop-lane-init known = grind (with_elements, lengths)
+
+pub finish-loop-lane-preserved {𝓁} : needs.finish-loop-lane-preserved-goal {𝓁}
+unfolding finish
+finish-loop-lane-preserved known = grind (with_elements, lengths)
+
+pub derive-returns {𝓁} : needs.derive-returns-goal {𝓁}
+unfolding argon2id
+derive-returns known = grind (with_elements, lengths)
+
+pub step-returns-then-i-lt2 {𝓁} : needs.step-returns-then-i-lt2-goal {𝓁}
+unfolding step
+step-returns-then-i-lt2 known = grind
+
+pub page-returns {𝓁} : needs.page-returns-goal {𝓁}
+unfolding page
+page-returns known = grind

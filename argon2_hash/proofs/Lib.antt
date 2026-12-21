@@ -1,0 +1,64 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.argon2_hash.specs use initial, long, halves, v, encode, decode, tag, start
+from native.List use lengths
+from std.List use append_assoc
+use Rattle.argon2_hash.crate.needs as needs
+
+from Rattle.blake2.specs.Rfc7693 use blake2b, initial as iv
+from std.List use []
+
+pub ruleset default_tactic = (auto, with_elements, append_assoc)
+
+pub initial-returns {𝓁} : needs.initial-returns-goal {𝓁}
+unfolding initial
+initial-returns known = grind (with_elements, lengths, append_assoc)
+
+pub tag-returns {𝓁} : needs.tag-returns-goal {𝓁}
+unfolding tag
+tag-returns known = grind (with_elements, lengths, append_assoc)
+
+pub start-returns {𝓁} : needs.start-returns-goal {𝓁}
+unfolding start
+start-returns known = grind (with_elements, lengths, append_assoc)
+
+pub long-loop-i-init {𝓁} : needs.long-loop-i-init-goal {𝓁}
+unfolding v halves
+long-loop-i-init known = grind (with_elements, lengths, append_assoc)
+
+pub long-loop-i-preserved {𝓁} : needs.long-loop-i-preserved-goal {𝓁}
+unfolding v halves
+long-loop-i-preserved known = grind (with_elements, lengths, append_assoc)
+
+pub encode-loop-i-init {𝓁} : needs.encode-loop-i-init-goal {𝓁}
+unfolding encode
+encode-loop-i-init known = grind (with_elements, lengths, append_assoc)
+
+pub encode-loop-i-preserved {𝓁} : needs.encode-loop-i-preserved-goal {𝓁}
+unfolding encode
+encode-loop-i-preserved known = grind (with_elements, lengths, append_assoc)
+
+pub decode-loop-i-init {𝓁} : needs.decode-loop-i-init-goal {𝓁}
+unfolding decode
+decode-loop-i-init known = grind (with_elements, lengths, append_assoc)
+
+pub decode-loop-i-preserved {𝓁} : needs.decode-loop-i-preserved-goal {𝓁}
+unfolding decode
+decode-loop-i-preserved known = grind (with_elements, lengths, append_assoc)
+
+pub digest-returns {𝓁} : needs.digest-returns-goal {𝓁}
+unfolding blake2b
+digest-returns known =
+    let h = iv 0 known.args.size in
+    let changed = known.update.ensures.value h [] known.new-state.ensures.value in
+    let bytes = known.finish-bytes.ensures.value h known.args.input.now changed in
+    cc
+
+pub long-returns {𝓁} : needs.long-returns-goal {𝓁}
+unfolding long
+long-returns known = grind

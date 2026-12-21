@@ -1,0 +1,128 @@
+// Copyright 2026 The argon2-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+#![total]
+
+//! RFC 9106 input framing, BLAKE2b and the variable-length hash H'.
+
+use blake2::State;
+
+fn digest(size: usize, input: &[u8]) -> Vec<u8>
+    requires { size ≤ 64 }
+    ensures { result ≡ specs.digest size input.now }
+    ensures len { length result ≡ size }
+{
+    let mut state = State::new(0, size);
+    state.update(input);
+    let bytes = state.finish();
+    let mut out = Vec::new();
+    out.extend_from_bytes(bytes.split_at(size).0);
+    out
+}
+
+fn number(out: &mut Vec<u8>, n: u32)
+    ensures { out.new ≡ out.old ++ specs.le n }
+{
+    out.extend_from_bytes(&n.to_le_bytes());
+}
+
+fn field(out: &mut Vec<u8>, payload: &[u8])
+    requires { length payload.now < 2 ^ 32 }
+    ensures { out.new ≡ out.old ++ specs.field payload.now }
+{
+    number(out, payload.len() as u32);
+    out.extend_from_bytes(payload);
+}
+
+/// H0 uses the requested memory cost, before rounding.
+pub fn initial(
+    p: u32, size: u32, m: u32, t: u32,
+    pwd: &[u8], salt: &[u8], secret: &[u8], ad: &[u8],
+) -> Vec<u8>
+    requires {
+      (length pwd.now < 2 ^ 32) × (length salt.now < 2 ^ 32)
+      × (length secret.now < 2 ^ 32) × (length ad.now < 2 ^ 32)
+    }
+    ensures { result ≡ specs.initial p size m t pwd.now salt.now secret.now ad.now }
+{
+    let mut payload = Vec::new();
+    number(&mut payload, p);
+    number(&mut payload, size);
+    number(&mut payload, m);
+    number(&mut payload, t);
+    number(&mut payload, 0x13);
+    number(&mut payload, 2);
+    field(&mut payload, pwd);
+    field(&mut payload, salt);
+    field(&mut payload, secret);
+    field(&mut payload, ad);
+    digest(64, &payload)
+}
+
+fn long(size: u32, input: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.long size input.now }
+    ensures len { length result ≡ size }
+{
+    let mut payload = Vec::new();
+    number(&mut payload, size);
+    payload.extend_from_bytes(input);
+    let n = size as usize;
+    let blocks = ((n + 31) / 32).saturating_sub(2);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < blocks {
+        payload = digest(64, &payload);
+        out.extend_from_bytes(payload.split_at(32).0);
+        i += 1;
+    }
+    let last = digest(n - 32 * blocks, &payload);
+    out.extend_from_bytes(&last);
+    out
+}
+
+fn decode(bytes: &[u8]) -> [u64; 128]
+    requires { length bytes.now ≡ 1024 }
+    ensures { result ≡ specs.decode bytes.now 128 }
+{
+    let mut words = [0; 128];
+    let mut i = 0;
+    while i < 128 {
+        let rest = bytes.split_at(8 * i).1;
+        let mut word = [0; 8];
+        word.copy_from_slice(rest.split_at(8).0);
+        words[i] = u64::from_le_bytes(word);
+        i += 1;
+    }
+    words
+}
+
+fn encode(x: &[u64; 128]) -> Vec<u8>
+    ensures { result ≡ specs.encode x.now 128 }
+{
+    let mut bytes = Vec::new();
+    let mut i = 0;
+    while i < 128 {
+        bytes.extend_from_bytes(&x[i].to_le_bytes());
+        i += 1;
+    }
+    bytes
+}
+
+/// The first two blocks of each lane use the same rule with distinct indices.
+pub fn start(h0: &[u8], index: u32, lane: u32) -> [u64; 128]
+    ensures { result ≡ specs.start h0.now index lane }
+{
+    let mut payload = Vec::new();
+    payload.extend_from_bytes(h0);
+    number(&mut payload, index);
+    number(&mut payload, lane);
+    decode(&long(1024, &payload))
+}
+
+pub fn tag(size: u32, block: &[u64; 128]) -> Vec<u8>
+    ensures { result ≡ specs.tag size block.now }
+    ensures len { length result ≡ size }
+{
+    long(size, &encode(block))
+}

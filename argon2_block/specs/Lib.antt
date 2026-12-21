@@ -1,0 +1,76 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9106 §§3.5–3.6. A register holds two consecutive little-endian words.
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use rotate_right
+from native.List use get_or, replicate, set
+from std.List use List
+
+abbrev pub Block : Type 0
+Block = List ℕ
+
+abbrev pub at : Block → ℕ → ℕ
+at x i = get_or x i 0
+
+abbrev pub blank : Block
+blank = replicate 128 0
+
+abbrev pub add : ℕ → ℕ → ℕ
+add a b = (a + b) % 2 ^ 64
+
+abbrev pub product : ℕ → ℕ → ℕ
+product a b = (a * b) % 2 ^ 64
+
+unfoldable pub plus : ℕ → ℕ → ℕ
+plus a b = add (add a b) (product (product 2 (a % 2 ^ 32)) (b % 2 ^ 32))
+
+unfoldable pub gb : ℕ → ℕ → ℕ → ℕ → ℕ × ℕ × ℕ × ℕ
+gb a b c d =
+    let x = plus a b in
+    let w = rotate_right 64 (bit_xor d x) 32 in
+    let z = plus c w in
+    let y = rotate_right 64 (bit_xor b z) 24 in
+    let aa = plus x y in
+    let dd = rotate_right 64 (bit_xor w aa) 16 in
+    let z2 = plus z dd in
+    let bb = rotate_right 64 (bit_xor y z2) 63 in
+    (aa, bb, z2, dd)
+
+unfoldable pub touch : Block → ℕ → ℕ → ℕ → ℕ → Block
+touch x a b c d =
+    let v = gb (at x a) (at x b) (at x c) (at x d) in
+    set (set (set (set x a v.0) b v.1) c v.2) d v.3
+
+-- In a row, neighboring registers are two words apart. Down a column they are sixteen apart.
+unfoldable pub permute : Block → ℕ → ℕ → Block
+permute x start gap =
+    let v : ℕ → ℕ = λ k. start + k / 2 * gap + k % 2 in
+    let a = touch x (v 0) (v 4) (v 8) (v 12) in
+    let b = touch a (v 1) (v 5) (v 9) (v 13) in
+    let c = touch b (v 2) (v 6) (v 10) (v 14) in
+    let d = touch c (v 3) (v 7) (v 11) (v 15) in
+    let e = touch d (v 0) (v 5) (v 10) (v 15) in
+    let f = touch e (v 1) (v 6) (v 11) (v 12) in
+    let g = touch f (v 2) (v 7) (v 8) (v 13) in
+    touch g (v 3) (v 4) (v 9) (v 14)
+
+unfoldable pub rows : Block → ℕ → Block
+rows x zero = x
+rows x (suc i) = permute (rows x i) (16 * i) 2
+
+unfoldable pub columns : Block → ℕ → Block
+columns x zero = x
+columns x (suc i) = permute (columns x i) (2 * i) 16
+
+unfoldable pub xor_to : Block → Block → ℕ → Block
+xor_to x y zero = blank
+xor_to x y (suc i) = set (xor_to x y i) i (bit_xor (at x i) (at y i))
+
+abbrev pub both : Block → Block → Block
+both x y = xor_to x y 128
+
+unfoldable pub compress : Block → Block → Block
+compress x y =
+    let r = both x y in
+    both (columns (rows r 8) 8) r

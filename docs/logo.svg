@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"
+     aria-label="Four slices of Argon2 memory above a check mark">
+  <rect width="128" height="128" rx="28" fill="#16213a"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 34H16V94H26 M102 34H112V94H102" stroke="#4f6fa8" stroke-width="5"/>
+    <path d="M34 31H94V63H34Z M34 47H94 M49 31V63 M64 31V63 M79 31V63" stroke="#7fa7ff" stroke-width="5"/>
+    <path d="M44 86L58 99L84 74" stroke="#5fe3a1" stroke-width="8"/>
+  </g>
+</svg>

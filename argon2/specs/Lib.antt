@@ -1,0 +1,96 @@
+-- Copyright 2026 The argon2-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9106, sections 3.2 and 3.4. A flat list in lane-major order.
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌≤◌, ◌<◌, ◌^◌
+from native.Bool use eqb, ltb
+from std.Bool use cond, ◌&&◌
+from native.List use length, set, get_or, replicate
+from std.List use List
+from Rattle.argon2_block.specs use Block, blank, at, both, compress
+from Rattle.argon2_hash.specs use Bytes, initial, start, tag
+from Rattle.argon2_index.specs use segment, total, flat, reference
+
+abbrev pub Memory : Type 0
+Memory = List Block
+
+abbrev pub read : Memory → ℕ → Block
+read mem i = get_or mem i blank
+
+unfoldable pub seed : Memory → Bytes → ℕ → ℕ → Memory
+seed mem h0 s lane =
+    let first = set mem (flat lane s 0) (start h0 0 lane) in
+    set first (flat lane s 1) (start h0 1 lane)
+
+-- Address blocks in pass zero, slices zero and one. The counter starts at one.
+unfoldable pub addresses : (p s t lane slice counter : ℕ) → Block
+addresses p s t lane slice counter =
+    let input = set (set (set (set (set (set blank 1 lane) 2 slice) 3 (total p s)) 4 t) 5 2) 6 counter in
+    compress blank (compress blank input)
+
+-- This block can be shared by 128 consecutive uses of the independent word rule.
+unfoldable pub page : (p s t pass slice lane group : ℕ) → Block
+page p s t pass slice lane group =
+    cond (eqb pass 0 && ltb slice 2) (addresses p s t lane slice (group + 1)) blank
+
+unfoldable pub word : (p s t pass slice lane i : ℕ) → Block → ℕ
+word p s t pass slice lane i prev =
+    cond (eqb pass 0 && ltb slice 2)
+        (at (addresses p s t lane slice (i / 128 + 1)) (i % 128)) (at prev 0)
+
+unfoldable pub previous : (s col : ℕ) → ℕ
+previous s col = cond (eqb col 0) (4 * s - 1) (col - 1)
+
+unfoldable pub step : Memory → (p s t pass slice lane i : ℕ) → Memory
+step mem p s t pass slice lane i =
+    let col = slice * s + i in
+    let dest = flat lane s col in
+    let prev = read mem (flat lane s (previous s col)) in
+    let j = word p s t pass slice lane i prev in
+    let z = compress prev (read mem (reference p s pass slice lane i j)) in
+    cond (eqb pass 0 && eqb slice 0 && ltb i 2) mem
+        (set mem dest (cond (eqb pass 0) z (both z (read mem dest))))
+
+unfoldable pub initialize : Memory → Bytes → (s count : ℕ) → Memory
+initialize mem h0 s zero = mem
+initialize mem h0 s (suc lane) =
+    seed (initialize mem h0 s lane) h0 s lane
+
+unfoldable pub fill : Memory → (p s t pass slice lane count : ℕ) → Memory
+fill mem p s t pass slice lane zero = mem
+fill mem p s t pass slice lane (suc i) =
+    step (fill mem p s t pass slice lane i) p s t pass slice lane i
+
+unfoldable pub lanes : Memory → (p s t pass slice count : ℕ) → Memory
+lanes mem p s t pass slice zero = mem
+lanes mem p s t pass slice (suc lane) =
+    fill (lanes mem p s t pass slice lane) p s t pass slice lane s
+
+unfoldable pub slices : Memory → (p s t pass count : ℕ) → Memory
+slices mem p s t pass zero = mem
+slices mem p s t pass (suc slice) =
+    lanes (slices mem p s t pass slice) p s t pass slice p
+
+unfoldable pub passes : Memory → (p s t count : ℕ) → Memory
+passes mem p s t zero = mem
+passes mem p s t (suc pass) =
+    slices (passes mem p s t pass) p s t pass 4
+
+unfoldable pub finish : Memory → ℕ → ℕ → Block
+finish mem s zero = blank
+finish mem s (suc lane) = both (finish mem s lane) (read mem (flat lane s (4 * s - 1)))
+
+-- Tag length and all input lengths are measured in bytes. m is the user's
+-- memory cost in KiB. H0 receives this exact value, even when 4p does not divide m.
+unfoldable pub argon2id : (m t p : ℕ) → Bytes → Bytes → Bytes → Bytes → ℕ → Bytes
+argon2id m t p pwd salt secret ad size =
+    let h0 = initial p size m t pwd salt secret ad in
+    let s = segment m p in
+    let mem = initialize (replicate (total p s) blank) h0 s p in
+    tag size (finish (passes mem p s t t) s p)
+
+abbrev pub Accepted : (m t p pwd salt secret ad size : ℕ) → Type 0
+Accepted m t p pwd salt secret ad size =
+    (0 < p) × (p < 2 ^ 24) × (8 * p ≤ m) × (0 < t)
+    × (pwd < 2 ^ 32) × (8 ≤ salt) × (salt < 2 ^ 32)
+    × (secret < 2 ^ 32) × (ad ≤ 32) × (4 ≤ size) × (size < 2 ^ 32)
